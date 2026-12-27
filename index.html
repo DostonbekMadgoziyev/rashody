@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Расходы</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root { --bg: #f1f4f5; --card: #ffffff; --text: #14201f; --hint: #64726f; --brand: #0f6b5c; --hero: #0d2b2b; --line: rgba(128, 145, 142, .2); }
+.dark { --bg: #0f1719; --card: #192427; --text: #f1f6f5; --hint: #93a5a2; --brand: #54cdb4; --hero: #11524a; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; padding: 16px 16px 40px; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, Roboto, sans-serif; }
+.sum { padding: 22px 20px; border-radius: 26px; background: var(--hero); color: #fff; }
+.sum b { display: block; margin: 4px 0 6px; font-size: 36px; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sum div { font-size: 15px; opacity: .85; }
+.tabs { display: flex; gap: 4px; margin-top: 14px; padding: 5px; border-radius: 20px; background: var(--card); }
+.tabs button { flex: 1; min-height: 46px; padding: 4px; border: 0; border-radius: 16px; background: none; color: var(--hint); font: inherit; font-weight: 600; }
+.tabs button[aria-selected=true] { background: var(--hero); color: #fff; }
+h2 { margin: 26px 4px 10px; font-size: 17px; display: flex; justify-content: space-between; gap: 12px; }
+h2 span { color: var(--hint); font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.item { margin-top: 10px; padding: 18px; border-radius: 22px; background: var(--card); }
+.status { margin-bottom: 6px; color: var(--brand); font-size: 14px; font-weight: 600; }
+.name { font-size: 18px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.price { margin: 6px 0 12px; font-size: 24px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.row { display: flex; justify-content: space-between; gap: 14px; padding-top: 9px; margin-top: 9px; border-top: 1px solid var(--line); font-size: 15px; }
+.row span:first-child { color: var(--hint); }
+.row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.off .name, .off .price { text-decoration: line-through; opacity: .6; }
+.empty { padding: 44px 16px; text-align: center; color: var(--hint); }
+.again { display: block; width: 100%; min-height: 54px; margin-top: 24px; border: 0; border-radius: 20px; background: var(--card); color: var(--text); font: inherit; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// Данных в этом файле нет. Их отдаёт бот, когда проверит, кто открыл программу в Telegram.
+var API = 'https://script.google.com/macros/s/AKfycbwheYPDM1t086FyF315z_zB0yli8U28zDw6fnr7QCClyS6MNIbNwrcM_szJMv4tPCMj/exec?app=1';
+var app = document.getElementById('app'), tg = window.Telegram && Telegram.WebApp, data = null, tab = 'now';
+var MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function put(parent) { for (var i = 1; i < arguments.length; i++) parent.appendChild(arguments[i]); return parent; }
+function fmt(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'); }
+function sum(a) { return a.reduce(function (s, x) { return s + x.uzs; }, 0); }
+function row(a, b) { return put(el('div', 'row'), el('span', '', a), el('span', '', b)); }
+function head(text, note) { return put(el('h2', '', text), el('span', '', note)); }
+function message(text) { app.textContent = ''; put(app, el('div', 'empty', text)); }
+function again(text) { var b = el('button', 'again', text); b.onclick = load; put(app, b); }
+function group(list, key) {
+  var g = {}, order = [];
+  list.forEach(function (x) { if (!g[x[key]]) { g[x[key]] = []; order.push(x[key]); } g[x[key]].push(x); });
+  return order.map(function (k) { return { key: k, items: g[k] }; });
+}
+function card(x, full) {
+  var c = el('div', 'item' + (x.cancelled ? ' off' : ''));
+  if (full) put(c, el('div', 'status', x.status));
+  put(c, el('div', 'name', x.name), el('div', 'price', fmt(x.uzs) + ' сум'), row('Количество', fmt(x.qty) + ' шт.'));
+  if (full) put(c, row('Цена за 1 шт.', fmt(x.uzs / x.qty) + ' сум'));
+  return put(c, row('Карго', x.paid ? fmt(x.cargo) + ' сум' : 'ещё не оплачено'), row('Дата заказа', x.date));
+}
+function now(box) {
+  var list = data.items.filter(function (x) { return x.active; }).sort(function (a, b) { return b.order - a.order; });
+  if (!list.length) put(box, el('div', 'empty', 'Сейчас ничего не заказано и не едет.'));
+  group(list, 'status').forEach(function (g) {
+    put(box, head(g.key, fmt(sum(g.items)) + ' сум'));
+    g.items.forEach(function (x) { put(box, card(x, false)); });
+  });
+}
+function hist(box) {
+  var list = data.items.slice().sort(function (a, b) { return b.sort < a.sort ? -1 : b.sort > a.sort ? 1 : 0; });
+  if (!list.length) put(box, el('div', 'empty', 'Покупок пока нет.'));
+  group(list, 'ym').forEach(function (g) {
+    var good = g.items.filter(function (x) { return !x.cancelled; });
+    put(box, head((MONTHS[+g.key.slice(5) - 1] || '') + ' ' + g.key.slice(0, 4), fmt(sum(good)) + ' сум'));
+    g.items.forEach(function (x) { put(box, card(x, true)); });
+  });
+}
+function debt(box) {
+  if (!data.debts.length) return put(box, el('div', 'empty', 'Других долгов нет.'));
+  put(box, head('Не оплачено', fmt(sum(data.debts)) + ' сум'));
+  data.debts.forEach(function (d) { put(box, put(el('div', 'item'), el('div', 'name', d.name), el('div', 'price', fmt(d.uzs) + ' сум'), row('Дата', d.date))); });
+}
+function draw() {
+  var good = data.items.filter(function (x) { return !x.cancelled; }), bought = sum(good), owed = sum(data.debts), wait = good.filter(function (x) { return !x.paid; }).length;
+  var top = put(el('div', 'sum'), el('div', '', owed ? 'Покупки и другие долги' : 'Всего за покупки'), el('b', '', fmt(bought + owed) + ' сум'));
+  if (owed) put(top, el('div', '', 'Покупки ' + fmt(bought) + ', другие долги ' + fmt(owed)));
+  if (wait) put(top, el('div', '', 'Без карго: ещё не оплачено за ' + wait + ' из ' + good.length));
+  var tabs = el('div', 'tabs'), box = el('div');
+  [['now', 'Сейчас', now], ['hist', 'История', hist], ['debt', 'Долги', debt]].forEach(function (t) {
+    var b = el('button', '', t[1]);
+    b.setAttribute('aria-selected', tab === t[0]);
+    b.onclick = function () { tab = t[0]; draw(); };
+    put(tabs, b);
+    if (tab === t[0]) t[2](box);
+  });
+  app.textContent = '';
+  put(app, top, tabs, box);
+  again('Обновить');
+}
+function load() {
+  if (!tg || !tg.initData) return message('Нет доступа. Откройте программу кнопкой в Telegram.');
+  message('Загружаю покупки…');
+  // Без cookies: вход в Google на телефоне не должен мешать.
+  fetch(API, { method: 'POST', body: tg.initData, credentials: 'omit' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (r) { if (!r.ok) return message('Нет доступа. Закройте программу и откройте её снова кнопкой в Telegram.'); data = r; draw(); })
+    .catch(function (e) { console.error(e); message('Не получилось загрузить. Проверьте интернет.'); again('Повторить'); });
+}
+function theme() {
+  var dark = tg.colorScheme === 'dark';
+  document.documentElement.classList.toggle('dark', dark);
+  if (tg.isVersionAtLeast('6.1')) { tg.setHeaderColor(dark ? '#0f1719' : '#f1f4f5'); tg.setBackgroundColor(dark ? '#0f1719' : '#f1f4f5'); }
+}
+if (tg && tg.initData) { theme(); tg.onEvent('themeChanged', theme); tg.ready(); tg.expand(); }
+load();
+</script>
+</body>
+</html>
