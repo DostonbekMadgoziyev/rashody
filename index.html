@@ -34,6 +34,8 @@ h2 span { color: var(--hint); font-weight: 400; white-space: nowrap; font-varian
 <body>
 <div id="app"></div>
 <script>
+// Всё внутри функции: Telegram на iPhone создаёт свои глобальные имена (например, head) и затирал наши.
+(function () {
 // Данных в этом файле нет. Их отдаёт бот, когда проверит, кто открыл программу в Telegram.
 var API = 'https://script.google.com/macros/s/AKfycbwheYPDM1t086FyF315z_zB0yli8U28zDw6fnr7QCClyS6MNIbNwrcM_szJMv4tPCMj/exec?app=1';
 var app = document.getElementById('app'), tg = window.Telegram && Telegram.WebApp, data = null, tab = 'now';
@@ -131,6 +133,7 @@ function theme() {
 }
 if (tg && tg.initData) { theme(); tg.onEvent('themeChanged', theme); tg.ready(); tg.expand(); }
 load();
+})();
 </script>
 </body>
 </html>
