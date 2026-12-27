@@ -100,11 +100,29 @@ function draw() {
 function load() {
   if (!tg || !tg.initData) return message('Нет доступа. Откройте программу кнопкой в Telegram.');
   message('Загружаю покупки…');
+  var n = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   // Без cookies: вход в Google на телефоне не должен мешать.
-  fetch(API, { method: 'POST', body: tg.initData, credentials: 'omit' })
+  fetch(API + '&n=' + n, { method: 'POST', body: tg.initData, credentials: 'omit' })
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .catch(function (e) { console.error(e); return second(n, 5).catch(function (e2) { throw new Error(e.message + ' / ' + e2.message); }); })
     .then(function (r) { if (!r.ok) return message('Нет доступа. Закройте программу и откройте её снова кнопкой в Telegram.'); data = r; draw(); })
-    .catch(function (e) { console.error(e); message('Не получилось загрузить. Проверьте интернет.'); again('Повторить'); });
+    .catch(function (e) { console.error(e); message('Не получилось загрузить. Нажмите «Повторить».'); put(app, el('div', 'empty', 'Ошибка: ' + e.message)); again('Повторить'); });
+}
+// Запасной путь: сервер вход уже проверил, забираем ответ по одноразовому номеру обычным скриптом.
+function second(n, left) {
+  return new Promise(function (ok, fail) {
+    var s = document.createElement('script'), t = setTimeout(function () { end(); fail(new Error('timeout')); }, 15000);
+    function end() { clearTimeout(t); s.remove(); }
+    window.got = function (r) {
+      end();
+      if (r) return ok(r);
+      if (left < 2) return fail(new Error('empty'));
+      setTimeout(function () { second(n, left - 1).then(ok, fail); }, 1500);
+    };
+    s.onerror = function () { end(); fail(new Error('script')); };
+    s.src = API + '&n=' + n + '&t=' + left;
+    document.head.appendChild(s);
+  });
 }
 function theme() {
   var dark = tg.colorScheme === 'dark';
